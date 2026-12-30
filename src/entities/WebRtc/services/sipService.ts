@@ -4,6 +4,37 @@ import { apiClient } from '@/lib/api';
 import { setStatus, setInvite, setAnswer, setHangup, setSessionState } from '../model/slice';
 import { outgoingCallController } from './outgoingCallController';
 
+const MIC_DENIED_MESSAGE = 'Нет доступа к микрофону. Разрешите Telegram использовать микрофон в настройках устройства и откройте приложение заново.';
+
+/**
+ * Telegram's in-app WebView silently drops window.alert(), so the user saw
+ * "nothing happens" — use the Mini App popup, falling back to alert() in a
+ * regular browser.
+ *
+ * showAlert() throws while another popup is open (the dialer's own
+ * "Звонок на номер …" one is usually still up when the mic is denied), so
+ * retry until it closes instead of losing the message.
+ */
+const ALERT_RETRY_MS = 500;
+const ALERT_MAX_ATTEMPTS = 60; // ~30 s for the user to dismiss the previous popup
+
+const showUserAlert = (message: string, attempt = 0) => {
+  const webApp = typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
+  if (!webApp?.showAlert) {
+    alert(message);
+    return;
+  }
+  try {
+    webApp.showAlert(message);
+  } catch (error) {
+    if (attempt < ALERT_MAX_ATTEMPTS) {
+      setTimeout(() => showUserAlert(message, attempt + 1), ALERT_RETRY_MS);
+    } else {
+      console.warn('⚠️ showAlert failed:', error);
+    }
+  }
+};
+
 class SipService {
   private userAgent: UserAgent | null = null;
   private registerer: Registerer | null = null;
@@ -123,7 +154,7 @@ class SipService {
         stream.getTracks().forEach(track => track.stop());
       } catch (micError) {
         console.error('❌ Microphone access denied:', micError);
-        alert('Для звонка необходим доступ к микрофону');
+        showUserAlert(MIC_DENIED_MESSAGE);
         return;
       }
 
@@ -239,7 +270,7 @@ class SipService {
         stream.getTracks().forEach(track => track.stop());
       } catch (micError) {
         console.error('❌ Microphone access denied:', micError);
-        alert('Для звонка необходим доступ к микрофону');
+        showUserAlert(MIC_DENIED_MESSAGE);
         return;
       }
 

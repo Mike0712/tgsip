@@ -9,6 +9,7 @@ import { getSipServiceInstance } from "@/entities/WebRtc/services/sipServiceInst
 import { UserPhone } from "@/lib/api";
 import { outgoingCallDetails, outgoingCallLabel } from "@/entities/WebRtc/model/outgoingCall";
 import { unlockTones } from "@/entities/WebRtc/services/callTones";
+import { MICROPHONE_PROBLEM_TEXT, MicrophoneResult, requestMicrophone } from "@/entities/WebRtc/services/microphone";
 
 interface HandsetProps {
   onCall: (dialingNumber: string) => void
@@ -25,6 +26,7 @@ const Handset = (props: HandsetProps) => {
   const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
   const outgoingCall = useSelector((state: RootState) => state.sip.outgoingCall);
   const dialerPrefill = useSelector((state: RootState) => state.sip.dialerPrefill);
+  const [micProblem, setMicProblem] = useState<Exclude<MicrophoneResult, 'granted'> | null>(null);
 
   // Number tapped in the call history tab
   useEffect(() => {
@@ -120,10 +122,18 @@ const Handset = (props: HandsetProps) => {
     }
   }, [isClient]);
 
-  const handleCall = useCallback(() => {
+  const handleCall = useCallback(async () => {
     if (dialingNumber.trim()) {
       // Call/busy tones are WebAudio — the context may only start inside a tap.
       unlockTones();
+      // Ask for the mic first, still inside the tap and before any Telegram
+      // popup — otherwise Telegram denies it without showing its prompt.
+      const mic = await requestMicrophone();
+      if (mic !== 'granted') {
+        setMicProblem(mic);
+        return;
+      }
+      setMicProblem(null);
       // Сохраняем выбранный caller ID в Redux
       store.dispatch(setReduxCallerId(selectedCallerId?.phone_number || null));
       
@@ -202,6 +212,24 @@ const Handset = (props: HandsetProps) => {
             <p className="text-xs text-gray-500 mt-1">
               Выбран: {selectedCallerId.phone_number}
             </p>
+          )}
+        </div>
+      )}
+
+      {micProblem && (
+        <div className="mb-3 rounded-lg bg-yellow-50 px-3 py-2 text-center text-yellow-800" role="alert">
+          <p className="text-sm">{MICROPHONE_PROBLEM_TEXT[micProblem]}</p>
+          {micProblem !== 'unsupported' && (
+            <button
+              type="button"
+              onClick={async () => {
+                const mic = await requestMicrophone();
+                setMicProblem(mic === 'granted' ? null : mic);
+              }}
+              className="mt-2 rounded-md bg-yellow-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-yellow-700"
+            >
+              🎤 Разрешить микрофон
+            </button>
           )}
         </div>
       )}
