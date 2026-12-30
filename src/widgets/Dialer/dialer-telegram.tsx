@@ -10,7 +10,6 @@ const DialerTelegram = () => {
   const sessionState = useSelector((state: RootState) => state.sip.sessionState);
   const invite = useSelector((state: RootState) => state.sip.invite);
   const userPhones = useSelector((state: RootState) => state.sip.userPhones);
-  const [isClient, setIsClient] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
   // Incoming call: the answer button lives in Handset — go back to it.
@@ -18,22 +17,11 @@ const DialerTelegram = () => {
     if (invite) setShowHistory(false);
   }, [invite]);
 
-  // Предотвращаем ошибку гидратации
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
-
   const onCall = (dialingNumber: string) => {
+    // No showAlert("Звонок на номер …") here any more: while a Telegram popup
+    // is open, Telegram denies the microphone without asking. The dialer's own
+    // status line ("Набор номера…") shows the call is going.
     store.dispatch(setManualCall(dialingNumber));
-    
-    // Уведомление в Telegram (если поддерживается)
-    if (isClient && typeof window !== 'undefined' && window.Telegram?.WebApp?.showAlert) {
-      try {
-        window.Telegram.WebApp.showAlert(`Звонок на номер: ${dialingNumber}`);
-      } catch (error) {
-        console.log('⚠️ showAlert not supported:', error);
-      }
-    }
   };
 
   return (
